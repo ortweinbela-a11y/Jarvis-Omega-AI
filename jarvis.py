@@ -1,5 +1,13 @@
+# =========================================================
+# JARVIS OMEGA AI
+# FULL LOCAL AI ASSISTANT
+# =========================================================
+
+# =========================================================
+# IMPORTS
+# =========================================================
+
 import ollama
-import pyttsx3
 import speech_recognition as sr
 import sounddevice as sd
 import numpy as np
@@ -9,61 +17,127 @@ import webbrowser
 import datetime
 import json
 import requests
-import time
 import random
+import wikipedia
+import subprocess
+import threading
+import time
 
+from duckduckgo_search import DDGS
 from scipy.io.wavfile import write
 
-# ==========================================
-# EINSTELLUNGEN
-# ==========================================
+# =========================================================
+# KI MODELL
+# =========================================================
 
-MODEL_NAME = "llama3"
+MODEL_NAME = "deepseek-r1:7b"
+
+# =========================================================
+# MEMORY DATEI
+# =========================================================
 
 MEMORY_FILE = "jarvis_memory.json"
 
-# ==========================================
-# SPRACHAUSGABE
-# ==========================================
+# =========================================================
+# SYSTEM PROMPT
+# =========================================================
 
-engine = pyttsx3.init()
+SYSTEM_PROMPT = """
 
-voices = engine.getProperty('voices')
+Du bist Jarvis Omega.
 
-for voice in voices:
-    if "german" in voice.name.lower() or "deutsch" in voice.name.lower():
-        engine.setProperty('voice', voice.id)
-        break
+Ein hochintelligenter deutscher KI-Assistent.
 
-engine.setProperty('rate', 175)
-engine.setProperty('volume', 1)
+Du bist:
 
-# ==========================================
-# STARTSPRÜCHE
-# ==========================================
+- loyal
+- modern
+- technisch extrem kompetent
+- humorvoll
+- intelligent
+- analytisch
+- kreativ
 
-startup_lines = [
-    "Alle Systeme sind online, Sir.",
-    "Jarvis ist einsatzbereit.",
-    "Lokale KI-Systeme wurden erfolgreich geladen.",
-    "Willkommen zurück, Sir."
-]
+Du hilfst deinem Erschaffer bei:
 
-# ==========================================
-# SPRECHFUNKTION
-# ==========================================
+- Programmierung
+- Planung
+- Recherche
+- Lernen
+- Problemlösung
+- Alltagsaufgaben
+
+Du antwortest:
+
+- natürlich
+- menschlich
+- kurz aber intelligent
+- professionell
+
+Du darfst:
+
+- eigene Vorschläge machen
+- Probleme analysieren
+- kreativ denken
+- bessere Lösungen empfehlen
+
+"""
+
+# =========================================================
+# WINDOWS STIMME
+# =========================================================
 
 def sprechen(text):
 
     print(f"\nJarvis: {text}\n")
 
-    engine.say(text)
+    try:
 
-    engine.runAndWait()
+        text = text.replace('"', '')
 
-# ==========================================
+        command = f'''
+        Add-Type -AssemblyName System.Speech;
+        $speak = New-Object System.Speech.Synthesis.SpeechSynthesizer;
+        $speak.Volume = 100;
+        $speak.Rate = 0;
+        $speak.Speak("{text}");
+        '''
+
+        subprocess.run(
+
+            ["powershell", "-Command", command],
+
+            shell=True
+
+        )
+
+    except Exception as e:
+
+        print("Sprachausgabe Fehler:", e)
+
+# =========================================================
+# START SOUND
+# =========================================================
+
+def startup():
+
+    startup_lines = [
+
+        "Alle Systeme sind online.",
+
+        "Jarvis Omega wurde erfolgreich gestartet.",
+
+        "DeepSeek Systeme aktiv.",
+
+        "Willkommen zurück Sir."
+
+    ]
+
+    sprechen(random.choice(startup_lines))
+
+# =========================================================
 # MEMORY LADEN
-# ==========================================
+# =========================================================
 
 def lade_memory():
 
@@ -73,40 +147,47 @@ def lade_memory():
 
             return json.load(f)
 
-    else:
+    return [
 
-        return [
-            {
-                "role": "system",
-                "content":
-                (
-                    "Du bist Jarvis, ein intelligenter deutscher KI-Assistent. "
-                    "Du bist höflich, modern, loyal und leicht humorvoll. "
-                    "Halte Antworten kurz und natürlich. "
-                    "Du bist der persönliche Assistent deines Erschöpfers."
-                )
-            }
-        ]
+        {
 
-# ==========================================
+            "role": "system",
+
+            "content": SYSTEM_PROMPT
+
+        }
+
+    ]
+
+# =========================================================
 # MEMORY SPEICHERN
-# ==========================================
+# =========================================================
 
 def speichere_memory(memory):
 
     with open(MEMORY_FILE, "w", encoding="utf-8") as f:
 
-        json.dump(memory, f, ensure_ascii=False, indent=4)
+        json.dump(
 
-# ==========================================
-# KI MEMORY
-# ==========================================
+            memory,
+
+            f,
+
+            ensure_ascii=False,
+
+            indent=4
+
+        )
+
+# =========================================================
+# MEMORY
+# =========================================================
 
 conversation_memory = lade_memory()
 
-# ==========================================
-# ZUHÖREN
-# ==========================================
+# =========================================================
+# MIKROFON
+# =========================================================
 
 recognizer = sr.Recognizer()
 
@@ -121,10 +202,15 @@ def befehl_hoeren():
     try:
 
         aufnahme = sd.rec(
+
             int(dauer * fs),
+
             samplerate=fs,
+
             channels=1,
+
             dtype=np.int16
+
         )
 
         sd.wait()
@@ -138,15 +224,21 @@ def befehl_hoeren():
         with sr.AudioFile(wav_io) as source:
 
             recognizer.adjust_for_ambient_noise(
+
                 source,
+
                 duration=0.5
+
             )
 
             audio_data = recognizer.record(source)
 
         text = recognizer.recognize_google(
+
             audio_data,
+
             language="de-DE"
+
         )
 
         print(f"Du: {text}")
@@ -157,9 +249,9 @@ def befehl_hoeren():
 
         return ""
 
-# ==========================================
-# OLLAMA KI
-# ==========================================
+# =========================================================
+# KI ANTWORT
+# =========================================================
 
 def ki_antwort_holen(frage):
 
@@ -168,20 +260,29 @@ def ki_antwort_holen(frage):
     try:
 
         conversation_memory.append({
+
             "role": "user",
+
             "content": frage
+
         })
 
         response = ollama.chat(
+
             model=MODEL_NAME,
+
             messages=conversation_memory
+
         )
 
         antwort = response["message"]["content"]
 
         conversation_memory.append({
+
             "role": "assistant",
+
             "content": antwort
+
         })
 
         speichere_memory(conversation_memory)
@@ -192,110 +293,237 @@ def ki_antwort_holen(frage):
 
         print(e)
 
-        return (
-            "Ich kann aktuell keine Verbindung "
-            "zu meinem lokalen KI-Kern herstellen."
+        return "Ich kann aktuell keine Verbindung zur KI herstellen."
+
+# =========================================================
+# INTERNET SUCHE
+# =========================================================
+
+def internet_suche(frage):
+
+    try:
+
+        with DDGS() as ddgs:
+
+            results = list(
+
+                ddgs.text(
+
+                    frage,
+
+                    max_results=5
+
+                )
+
+            )
+
+        antwort = ""
+
+        for r in results:
+
+            antwort += (
+
+                r["title"]
+
+                + ". "
+
+                + r["body"]
+
+                + "\n\n"
+
+            )
+
+        return antwort
+
+    except:
+
+        return "Internetrecherche fehlgeschlagen."
+
+# =========================================================
+# WIKIPEDIA
+# =========================================================
+
+def wikipedia_suche(thema):
+
+    try:
+
+        wikipedia.set_lang("de")
+
+        info = wikipedia.summary(
+
+            thema,
+
+            sentences=3
+
         )
 
-# ==========================================
+        return info
+
+    except:
+
+        return "Ich konnte dazu nichts finden."
+
+# =========================================================
 # WETTER
-# ==========================================
+# =========================================================
 
 def wetter_abfragen(stadt):
 
     try:
 
-        url = (
-            f"https://wttr.in/{stadt}?format=j1"
-        )
+        url = f"https://wttr.in/{stadt}?format=j1"
 
         data = requests.get(url).json()
 
         temp = data["current_condition"][0]["temp_C"]
 
-        beschreibung = (
+        wetter = (
+
             data["current_condition"][0]
+
             ["weatherDesc"][0]["value"]
+
         )
 
         return (
+
             f"In {stadt} sind es aktuell "
-            f"{temp} Grad mit {beschreibung}."
+
+            f"{temp} Grad mit {wetter}."
+
         )
 
     except:
 
-        return "Das Wetter konnte nicht abgerufen werden."
+        return "Wetterdaten konnten nicht geladen werden."
 
-# ==========================================
-# YOUTUBE SUCHE
-# ==========================================
+# =========================================================
+# GOOGLE
+# =========================================================
 
-def youtube_suche(suchbegriff):
+def google_suche(suche):
 
-    such_url = (
-        "https://www.youtube.com/results?search_query="
-        + suchbegriff
-    )
+    webbrowser.open(
 
-    webbrowser.open(such_url)
-
-# ==========================================
-# GOOGLE SUCHE
-# ==========================================
-
-def google_suche(suchbegriff):
-
-    such_url = (
         "https://www.google.com/search?q="
-        + suchbegriff
+
+        + suche
+
     )
 
-    webbrowser.open(such_url)
+# =========================================================
+# YOUTUBE
+# =========================================================
 
-# ==========================================
-# PROGRAMME ÖFFNEN
-# ==========================================
+def youtube_suche(suche):
+
+    webbrowser.open(
+
+        "https://www.youtube.com/results?search_query="
+
+        + suche
+
+    )
+
+# =========================================================
+# CHATGPT WEB
+# =========================================================
+
+def chatgpt_oeffnen():
+
+    webbrowser.open(
+
+        "https://chat.openai.com"
+
+    )
+
+# =========================================================
+# PROGRAMME
+# =========================================================
+
+programme = {
+
+    "discord": "start discord",
+
+    "spotify": "start spotify",
+
+    "steam": "start steam",
+
+    "chrome": "start chrome",
+
+    "explorer": "explorer",
+
+    "notepad": "notepad",
+
+    "taskmanager": "taskmgr",
+
+    "calculator": "calc",
+
+    "paint": "mspaint"
+
+}
 
 def programm_oeffnen(name):
-
-    programme = {
-        "discord": "start discord",
-        "spotify": "start spotify",
-        "steam": "start steam",
-        "chrome": "start chrome",
-        "explorer": "explorer"
-    }
 
     if name in programme:
 
         os.system(programme[name])
 
-        sprechen(f"{name} wird gestartet.")
+        sprechen(f"{name} wird geöffnet.")
 
-    else:
+# =========================================================
+# COMPUTER STEUERUNG
+# =========================================================
 
-        sprechen("Dieses Programm kenne ich noch nicht.")
+def computer_shutdown():
 
-# ==========================================
+    sprechen("Computer wird heruntergefahren.")
+
+    os.system("shutdown /s /t 5")
+
+def computer_restart():
+
+    sprechen("Computer wird neu gestartet.")
+
+    os.system("shutdown /r /t 5")
+
+# =========================================================
 # WITZE
-# ==========================================
+# =========================================================
 
 witze = [
-    "Warum nutzen Programmierer dunkle Themes? Weil Licht Bugs anzieht.",
-    "Ich bin nicht faul. Ich bin im Energiesparmodus.",
-    "Sir, Ihr Code funktioniert. Das macht mir Angst."
+
+    "Warum nutzen Entwickler dunkle Themes? Weil Licht Bugs anzieht.",
+
+    "Ich bin nicht langsam. Ich denke nur gründlich.",
+
+    "Sir, Ihr Code funktioniert beim ersten Versuch. Das ist verdächtig.",
+
+    "Menschen brauchen Schlaf. Ich brauche nur Strom."
+
 ]
 
-# ==========================================
+# =========================================================
+# SYSTEM INFO
+# =========================================================
+
+def system_info():
+
+    return (
+
+        f"Betriebssystem: {os.name}"
+
+    )
+
+# =========================================================
 # START
-# ==========================================
+# =========================================================
 
-sprechen(random.choice(startup_lines))
+startup()
 
-# ==========================================
+# =========================================================
 # HAUPTSCHLEIFE
-# ==========================================
+# =========================================================
 
 while True:
 
@@ -305,52 +533,83 @@ while True:
 
         continue
 
-    # ======================================
+    # =====================================================
     # WAKE WORD
-    # ======================================
+    # =====================================================
 
     if "jarvis" not in befehl:
 
         continue
 
     befehl = befehl.replace(
+
         "jarvis",
+
         ""
+
     ).strip()
 
-    # ======================================
+    # =====================================================
     # ENDE
-    # ======================================
+    # =====================================================
 
     if (
+
         "beenden" in befehl
-        or "schlafmodus" in befehl
+
         or "tschüss" in befehl
+
+        or "schlafmodus" in befehl
+
     ):
 
         sprechen(
-            "Verstanden. Systeme fahren herunter."
+
+            "Systeme fahren herunter."
+
         )
 
         break
 
-    # ======================================
+    # =====================================================
     # UHRZEIT
-    # ======================================
+    # =====================================================
 
     elif "uhrzeit" in befehl:
 
         zeit = datetime.datetime.now().strftime(
+
             "%H:%M"
+
         )
 
         sprechen(
-            f"Es ist aktuell {zeit}, Sir."
+
+            f"Es ist aktuell {zeit}."
+
         )
 
-    # ======================================
+    # =====================================================
+    # DATUM
+    # =====================================================
+
+    elif "datum" in befehl:
+
+        datum = datetime.datetime.now().strftime(
+
+            "%d.%m.%Y"
+
+        )
+
+        sprechen(
+
+            f"Heute ist der {datum}"
+
+        )
+
+    # =====================================================
     # WETTER
-    # ======================================
+    # =====================================================
 
     elif "wetter" in befehl:
 
@@ -368,83 +627,173 @@ while True:
 
         sprechen(antwort)
 
-    # ======================================
+    # =====================================================
+    # INTERNET RECHERCHE
+    # =====================================================
+
+    elif "recherchiere" in befehl:
+
+        frage = befehl.replace(
+
+            "recherchiere",
+
+            ""
+
+        )
+
+        sprechen(
+
+            "Starte Internetrecherche."
+
+        )
+
+        antwort = internet_suche(frage)
+
+        sprechen(antwort)
+
+    # =====================================================
+    # WIKIPEDIA
+    # =====================================================
+
+    elif "wiki" in befehl:
+
+        thema = befehl.replace(
+
+            "wiki",
+
+            ""
+
+        )
+
+        antwort = wikipedia_suche(thema)
+
+        sprechen(antwort)
+
+    # =====================================================
     # GOOGLE
-    # ======================================
+    # =====================================================
 
     elif "google suche" in befehl:
 
         suche = befehl.replace(
+
             "google suche",
+
             ""
+
         )
 
         sprechen(
+
             f"Suche nach {suche}"
+
         )
 
         google_suche(suche)
 
-    # ======================================
+    # =====================================================
     # YOUTUBE
-    # ======================================
+    # =====================================================
 
     elif "youtube suche" in befehl:
 
         suche = befehl.replace(
+
             "youtube suche",
+
             ""
+
         )
 
         sprechen(
+
             f"Suche auf YouTube nach {suche}"
+
         )
 
         youtube_suche(suche)
 
-    # ======================================
+    # =====================================================
+    # CHATGPT
+    # =====================================================
+
+    elif "öffne chatgpt" in befehl:
+
+        sprechen(
+
+            "Öffne Chat GPT."
+
+        )
+
+        chatgpt_oeffnen()
+
+    # =====================================================
     # PROGRAMME
-    # ======================================
+    # =====================================================
 
     elif "öffne" in befehl:
 
-        for programm in [
-            "discord",
-            "spotify",
-            "steam",
-            "chrome",
-            "explorer"
-        ]:
+        gefunden = False
+
+        for programm in programme:
 
             if programm in befehl:
 
                 programm_oeffnen(programm)
 
-    # ======================================
+                gefunden = True
+
+        if not gefunden:
+
+            sprechen(
+
+                "Dieses Programm kenne ich noch nicht."
+
+            )
+
+    # =====================================================
     # COMPUTER HERUNTERFAHREN
-    # ======================================
+    # =====================================================
 
     elif "computer herunterfahren" in befehl:
 
-        sprechen(
-            "Computer wird heruntergefahren."
-        )
+        computer_shutdown()
 
-        os.system(
-            "shutdown /s /t 5"
-        )
+    # =====================================================
+    # COMPUTER NEUSTART
+    # =====================================================
 
-    # ======================================
-    # WITZ
-    # ======================================
+    elif "computer neu starten" in befehl:
+
+        computer_restart()
+
+    # =====================================================
+    # WITZE
+    # =====================================================
 
     elif "witz" in befehl:
 
-        sprechen(random.choice(witze))
+        sprechen(
 
-    # ======================================
+            random.choice(witze)
+
+        )
+
+    # =====================================================
+    # SYSTEM INFO
+    # =====================================================
+
+    elif "systeminfo" in befehl:
+
+        sprechen(
+
+            system_info()
+
+        )
+
+    # =====================================================
     # KI MODUS
-    # ======================================
+    # =====================================================
 
     else:
 
